@@ -18,6 +18,8 @@ h1,h2,p{margin:0}
 a{color:var(--accent)}
 a:hover{color:var(--accent-ink)}
 
+.hub-link{display:inline-block;font:13px/1 var(--sans);color:var(--dim);text-decoration:none;margin-bottom:14px}
+.hub-link:hover{color:var(--accent-ink);text-decoration:underline}
 .brand{display:flex;align-items:center;gap:16px;margin-bottom:6px}
 .brand img{width:52px;height:52px;border-radius:12px;box-shadow:var(--shadow)}
 .brand h1{font:600 34px/1 var(--display);letter-spacing:-.01em}
