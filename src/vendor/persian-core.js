@@ -1,5 +1,5 @@
 // Vendored build of github.com/jkcog/persian-core (dist/persian-core.global.js),
-// commit 0a31c7b. Shared lexicon/transliteration logic also used by noghteh and
+// commit 6596450. Shared lexicon/transliteration logic also used by noghteh and
 // harf-bezan. Do not hand-edit: regenerate with `npm run build` in that repo and
 // copy dist/persian-core.global.js here.
 var PersianCore = (() => {
@@ -85,13 +85,11 @@ var PersianCore = (() => {
       ...consonant("v"),
       ...long("\u016B", "oo", "u"),
       // 'u': extension, harf-bezan's "unjā" convention
-      // extension: a bare 'o' is genuinely ambiguous between long and short -
-      // both options match the identical input, so alignVowels's widened
-      // ambiguity check (below) correctly flags it rather than silently
-      // picking one. Long listed first so an existing caller that ignores
-      // `ambiguous` keeps today's output where it happened to be right.
-      { latin: "o", kind: "long" },
+      // extension: a bare 'o' can be a short vowel (برو "boro") or a casual
+      // spelling of the long one (اومدم "omadam"). Short is listed first so a
+      // caller that ignores `ambiguous` keeps the vowel as it was typed.
       { latin: "o", kind: "short" },
+      { latin: "o", kind: "long" },
       { latin: "", kind: "silent" }
     ],
     \u0647: [
@@ -1382,11 +1380,11 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0631\u0648",
-      canonical: "bor\u016B",
+      canonical: "boro",
       register: "formal",
       pos: "other",
       gloss: "go!",
-      reviewed: false
+      reviewed: true
     },
     {
       persian: "\u0628\u0631\u06CC",
@@ -1555,7 +1553,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u06AF\u0648",
-      canonical: "beg\u016B",
+      canonical: "bego",
       register: "formal",
       pos: "other",
       gloss: "say!/tell!",
@@ -2253,9 +2251,17 @@ var PersianCore = (() => {
       persian: "\u062A\u0648",
       canonical: "t\u016B",
       register: "colloquial",
-      pos: "other",
+      pos: "preposition",
+      gloss: "in/inside",
+      reviewed: false
+    },
+    {
+      persian: "\u062A\u0648",
+      canonical: "to",
+      register: "colloquial",
+      pos: "pronoun",
       gloss: "you(sg.)",
-      reviewed: false,
+      reviewed: true,
       parts: [
         {
           fin: "to",
@@ -2377,7 +2383,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062C\u0644\u0648",
-      canonical: "jel\u016B",
+      canonical: "jelo",
       register: "formal",
       pos: "other",
       gloss: "front/ahead",
@@ -2503,7 +2509,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0686\u0637\u0648\u0631",
-      canonical: "chet\u016Br",
+      canonical: "chetor",
       register: "formal",
       pos: "other",
       gloss: "how",
@@ -2920,7 +2926,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F",
-      canonical: "kh\u016Bd",
+      canonical: "khod",
       register: "formal",
       pos: "other",
       gloss: "self",
@@ -2928,7 +2934,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u062A",
-      canonical: "kh\u016Bdat",
+      canonical: "khodat",
       register: "formal",
       pos: "other",
       gloss: "yourself",
@@ -2936,7 +2942,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u0634",
-      canonical: "kh\u016Bdash",
+      canonical: "khodash",
       register: "formal",
       pos: "other",
       gloss: "himself/herself",
@@ -2944,7 +2950,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u0645",
-      canonical: "kh\u016Bdam",
+      canonical: "khodam",
       register: "formal",
       pos: "other",
       gloss: "myself",
@@ -3344,14 +3350,6 @@ var PersianCore = (() => {
       }
     },
     {
-      persian: "\u06A9\u0646\u062F\u0646",
-      canonical: "kandan",
-      register: "formal",
-      pos: "verb",
-      gloss: "to dig/pull/pluck",
-      reviewed: false
-    },
-    {
       persian: "\u062F\u0648\u063A",
       canonical: "d\u016Bgh",
       register: "formal",
@@ -3622,7 +3620,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0631\u0648",
-      canonical: "r\u016B",
+      canonical: "ro",
       register: "formal",
       pos: "other",
       gloss: "(object marker/colloq.)",
@@ -5034,6 +5032,14 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "does",
+      reviewed: false
+    },
+    {
+      persian: "\u06A9\u0646\u062F\u0646",
+      canonical: "kandan",
+      register: "formal",
+      pos: "verb",
+      gloss: "to dig/pull/pluck",
       reviewed: false
     },
     {

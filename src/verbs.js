@@ -7,9 +7,9 @@
   // imp = [persian stem after ب/ن, positive imperative finglish, finglish stem for the negative].
   const VERBS = [
     { inf: 'khastan', en: ['want', 'wants', 'wanted', 'wanted'], past: [['خواست', 'khast']], formal: [['خواه', 'khah']], coll: [['خوا', 'kha']], imp: ['خواه', 'bekhah', 'khah'] },
-    { inf: 'raftan', en: ['go', 'goes', 'went', 'gone'], past: [['رفت', 'raft']], formal: [['رو', 'rav']], coll: [['ر', 'r']], imp: ['رو', 'boroo', 'roo'] },
+    { inf: 'raftan', en: ['go', 'goes', 'went', 'gone'], past: [['رفت', 'raft']], formal: [['رو', 'rav']], coll: [['ر', 'r']], imp: ['رو', 'boro', 'ro'] },
     { inf: 'amadan', en: ['come', 'comes', 'came', 'come'], past: [['آمد', 'amad'], ['اومد', 'oomad']], formal: [], coll: [['ا', 'a']] },
-    { inf: 'goftan', en: ['say', 'says', 'said', 'said'], past: [['گفت', 'goft']], formal: [['گو', 'gooy']], coll: [['گ', 'g']], imp: ['گو', 'begoo', 'goo'] },
+    { inf: 'goftan', en: ['say', 'says', 'said', 'said'], past: [['گفت', 'goft']], formal: [['گو', 'gooy']], coll: [['گ', 'g']], imp: ['گو', 'bego', 'go'] },
     { inf: 'didan', en: ['see', 'sees', 'saw', 'seen'], past: [['دید', 'deed']], formal: [['بین', 'been']], coll: [['بین', 'been']], imp: ['بین', 'bebeen', 'been'] },
     { inf: 'dadan', en: ['give', 'gives', 'gave', 'given'], past: [['داد', 'dad']], formal: [['ده', 'dah']], coll: [['د', 'd']], imp: ['ده', 'bedeh', 'deh'] },
     { inf: 'gereftan', en: ['take', 'takes', 'took', 'taken'], past: [['گرفت', 'gereft']], formal: [['گیر', 'geer']], coll: [['گیر', 'geer']], imp: ['گیر', 'begeer', 'geer'] },

@@ -8,13 +8,19 @@
   // Subtitles are spoken Persian, so prefer a colloquial entry over a formal
   // one; among same-register homographs (بره = lamb vs. "goes") prefer a
   // non-verb reading, since conjugated verb forms are handled by VERBS above.
-  function lexEntry(w) {
+  // تو is the one word with two readings left after that: "to" (you) comes
+  // first and "too" (in/inside) is listed in the gloss.
+  function lexEntries(w) {
     const entries = PC.lookup(w);
-    if (!entries.length) return null;
     const colloquial = entries.filter((e) => e.register === 'colloquial');
     const pool = colloquial.length ? colloquial : entries;
     const nonVerb = pool.filter((e) => e.pos !== 'verb');
-    return nonVerb[0] || pool[0];
+    const picked = nonVerb.length ? nonVerb : pool.slice(0, 1);
+    return [...picked].sort((a, b) => (b.pos === 'pronoun') - (a.pos === 'pronoun'));
+  }
+
+  function glossFor([first, ...others]) {
+    return [first.gloss, ...others.map((e) => `${PC.toAscii(e.canonical)}: ${e.gloss}`)].join('; ');
   }
 
   // Possessive / plural suffixes, tried (longest first) only on stems that are in the lexicon.
@@ -111,8 +117,8 @@
     // be amadan's generated "(that) you all come") - the lexicon's explicit
     // entries pre-empt those collisions, same as finglish-subs' own lexicon
     // always did.
-    const entry = lexEntry(w);
-    if (entry) return { fi: PC.toAscii(entry.canonical), known: true, gloss: entry.gloss };
+    const entries = lexEntries(w);
+    if (entries.length) return { fi: PC.toAscii(entries[0].canonical), known: true, gloss: glossFor(entries) };
 
     // Conjugated verbs (generated from stems), with or without ZWNJ.
     const verb = VERBS.lookup(w);
@@ -129,7 +135,8 @@
     for (const [sfa, sfi, sgl] of SUFFIXES) {
       if (bare.length - sfa.length < 2 || !bare.endsWith(sfa)) continue;
       const stem = bare.slice(0, -sfa.length);
-      const stemEntry = lexEntry(stem);
+      // Pronouns don't take these endings: توش is "too-esh" (in it), not you + his.
+      const stemEntry = lexEntries(stem).find((e) => e.pos !== 'pronoun');
       if (stemEntry) {
         return { fi: PC.toAscii(stemEntry.canonical) + '-' + sfi, known: true, gloss: `${stemEntry.gloss} + ${sgl}` };
       }
