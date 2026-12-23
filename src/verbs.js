@@ -54,9 +54,17 @@
   // exception: its ی is a glide after a vowel-final stem (mikhāy -> mikhay),
   // not an independent vowel, so it stays a bare 'y'.
   const E_PRES_FORMAL = [['م', 'am', 'I'], ['ی', 'ee', 'you'], ['د', 'ad', 'he/she', 1], ['یم', 'eem', 'we'], ['ید', 'eed', 'you (pl.)'], ['ند', 'and', 'they']];
-  const E_PRES_COLL_C = [['م', 'am', 'I'], ['ی', 'ee', 'you'], ['ه', 'eh', 'he/she', 1], ['یم', 'eem', 'we'], ['ید', 'eed', 'you (pl.)'], ['ن', 'an', 'they']];
-  const E_PRES_COLL_V = [['م', 'm', 'I'], ['ی', 'y', 'you'], ['د', 'd', 'he/she', 1], ['یم', 'ym', 'we'], ['ید', 'yd', 'you (pl.)'], ['ن', 'n', 'they']];
-  const E_PAST = [['م', 'am', 'I'], ['ی', 'ee', 'you'], ['', '', 'he/she', 1], ['یم', 'eem', 'we'], ['ید', 'eed', 'you (pl.)'], ['ند', 'and', 'they'], ['ن', 'an', 'they']];
+  const E_PRES_COLL_C = [['م', 'am', 'I'], ['ی', 'ee', 'you'], ['ه', 'eh', 'he/she', 1], ['یم', 'eem', 'we'], ['ید', 'eed', 'you (pl.)'], ['ین', 'een', 'you (pl.)'], ['ن', 'an', 'they']];
+  const E_PRES_COLL_V = [['م', 'm', 'I'], ['ی', 'y', 'you'], ['د', 'd', 'he/she', 1], ['یم', 'ym', 'we'], ['ید', 'yd', 'you (pl.)'], ['ین', 'yn', 'you (pl.)'], ['ن', 'n', 'they']];
+  const E_PAST = [['م', 'am', 'I'], ['ی', 'ee', 'you'], ['', '', 'he/she', 1], ['یم', 'eem', 'we'], ['ید', 'eed', 'you (pl.)'], ['ین', 'een', 'you (pl.)'], ['ند', 'and', 'they'], ['ن', 'an', 'they']];
+
+  // A stem that starts with آ or a short ا takes a ی after ن:
+  // آمد -> نیامد (nayamad), اومد -> نیومد (nayoomad), افتاد -> نیفتاد (nayoftad).
+  const negated = (fa, fi) => {
+    if (fa.startsWith('آ')) return ['نیا' + fa.slice(1), 'nay' + fi];
+    if (fa.startsWith('ا') && fa[1] !== 'ی') return ['نی' + fa.slice(1), 'nay' + fi];
+    return ['ن' + fa, 'na' + fi];
+  };
 
   const map = new Map();
   const put = (fa, fi, gloss) => {
@@ -93,11 +101,18 @@
         const fa = sfa + efa;
         const fi = sfi + efi;
         put(fa, fi, `${who} ${past}${tag}`);
-        put('ن' + fa, 'na' + fi, `${who} ${negPa}${tag}`);
+        put(...negated(fa, fi), `${who} ${negPa}${tag}`);
         put('می' + fa, 'mi-' + fi, `${who} used to ${base}${tag}`);
         put('نمی' + fa, 'nemi-' + fi, `${who} didn't use to ${base}${tag}`);
+        // Usual subtitle spelling: میومدم, not می‌اومدم
+        if (sfa === 'اومد') {
+          put('می' + fa.slice(1), 'miy' + fi, `${who} used to ${base}${tag}`);
+          put('نمی' + fa.slice(1), 'nemiy' + fi, `${who} didn't use to ${base}${tag}`);
+        }
       }
       put(sfa + 'ه', sfi + 'eh', `${pp}${tag}`);
+      const [nfa, nfi] = negated(sfa, sfi);
+      put(nfa + 'ه', nfi + 'eh', `not ${pp}${tag}`);
     }
 
     // Imperatives
