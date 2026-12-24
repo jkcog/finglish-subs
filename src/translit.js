@@ -2,14 +2,14 @@
 (function (root) {
   const isNode = typeof module === 'object' && module.exports;
   const VERBS = isNode ? require('./verbs.js') : root.PersianVerbs;
-  const PC = root.PersianCore || { lookup: () => [], toAscii: (s) => s }; // no global PersianCore outside the extension (e.g. under Node)
+  const PC = root.PersianCore || { lookup: () => [] }; // no global PersianCore outside the extension (e.g. under Node)
 
   // Looks up a word in persian-core's shared lexicon and picks one entry.
   // Subtitles are spoken Persian, so prefer a colloquial entry over a formal
   // one; among same-register homographs (بره = lamb vs. "goes") prefer a
   // non-verb reading, since conjugated verb forms are handled by VERBS above.
   // تو is the one word with two readings left after that: "to" (you) comes
-  // first and "too" (in/inside) is listed in the gloss.
+  // first and "tū" (in/inside) is listed in the gloss.
   function lexEntries(w) {
     const entries = PC.lookup(w);
     const colloquial = entries.filter((e) => e.register === 'colloquial');
@@ -20,15 +20,15 @@
   }
 
   function glossFor([first, ...others]) {
-    return [first.gloss, ...others.map((e) => `${PC.toAscii(e.canonical)}: ${e.gloss}`)].join('; ');
+    return [first.gloss, ...others.map((e) => `${e.canonical}: ${e.gloss}`)].join('; ');
   }
 
   // Possessive / plural suffixes, tried (longest first) only on stems that are in the lexicon.
   const SUFFIXES = [
-    ['هایم', 'haye-am', 'plural + my'],
-    ['مان', 'man', 'our'], ['تان', 'tan', 'your (pl.)'], ['شان', 'shan', 'their'],
-    ['مون', 'moon', 'our'], ['تون', 'toon', 'your (pl.)'], ['شون', 'shoon', 'their'],
-    ['های', 'haye', 'plural'], ['ها', 'ha', 'plural'],
+    ['هایم', 'hāye-am', 'plural + my'],
+    ['مان', 'mān', 'our'], ['تان', 'tān', 'your (pl.)'], ['شان', 'shān', 'their'],
+    ['مون', 'mūn', 'our'], ['تون', 'tūn', 'your (pl.)'], ['شون', 'shūn', 'their'],
+    ['های', 'hāye', 'plural'], ['ها', 'hā', 'plural'],
     ['م', 'am', 'my'], ['ت', 'at', 'your'], ['ش', 'esh', 'his/her'],
   ];
 
@@ -65,17 +65,17 @@
     for (let i = 0; i < n; i++) {
       const c = ch[i], prev = ch[i - 1], next = ch[i + 1];
       const first = i === 0, last = i === n - 1;
-      if (c === 'آ' || c === 'ا') out.push(V('a'));
+      if (c === 'آ' || c === 'ا') out.push(V(c === 'ا' && first ? 'a' : 'ā'));
       else if (c === 'و') {
         if (prev === 'خ' && next === 'ا') continue; // khâh: silent و
         if (first || prev === 'ا' || prev === 'آ') out.push(C('v'));
-        else out.push(V(last ? 'o' : 'oo'));
+        else out.push(V(last ? 'o' : 'ū'));
       } else if (c === 'ی') {
-        if (last && prev === 'ا') out.push(V('i'));
+        if (last && prev === 'ا') out.push(V('ī'));
         else if (first || VOWEL_LETTERS.has(prev)) out.push(C('y'));
-        else out.push(V('i'));
+        else out.push(V('ī'));
       } else if (c === 'ه') {
-        if (last && prev && !VOWEL_LETTERS.has(prev)) out.push(V('e'));
+        if (last && prev && !VOWEL_LETTERS.has(prev)) out.push(V('eh'));
         else out.push(C('h'));
       } else if (c === 'ع') {
         if (first) out.push(V('a'));
@@ -118,7 +118,7 @@
     // entries pre-empt those collisions, same as finglish-subs' own lexicon
     // always did.
     const entries = lexEntries(w);
-    if (entries.length) return { fi: PC.toAscii(entries[0].canonical), known: true, gloss: glossFor(entries) };
+    if (entries.length) return { fi: entries[0].canonical, known: true, gloss: glossFor(entries) };
 
     // Conjugated verbs (generated from stems), with or without ZWNJ.
     const verb = VERBS.lookup(w);
@@ -135,24 +135,24 @@
     for (const [sfa, sfi, sgl] of SUFFIXES) {
       if (bare.length - sfa.length < 2 || !bare.endsWith(sfa)) continue;
       const stem = bare.slice(0, -sfa.length);
-      // Pronouns don't take these endings: توش is "too-esh" (in it), not you + his.
+      // Pronouns don't take these endings: توش is "tū-esh" (in it), not you + his.
       const stemEntry = lexEntries(stem).find((e) => e.pos !== 'pronoun');
       if (stemEntry) {
-        return { fi: PC.toAscii(stemEntry.canonical) + '-' + sfi, known: true, gloss: `${stemEntry.gloss} + ${sgl}` };
+        return { fi: stemEntry.canonical + '-' + sfi, known: true, gloss: `${stemEntry.gloss} + ${sgl}` };
       }
     }
 
     if (w.includes(ZWNJ)) return join(w.split(ZWNJ).filter(Boolean).map(wordInfo), '-');
     // Plural -ها on an unknown stem
     if (w.length > 3 && w.endsWith('ها')) {
-      return join([wordInfo(w.slice(0, -2)), { fi: 'ha', known: true, gloss: 'plural' }], '-');
+      return join([wordInfo(w.slice(0, -2)), { fi: 'hā', known: true, gloss: 'plural' }], '-');
     }
     // Attached می-/نمی- prefixes on something not in the verb tables
     if (w.length > 3 && w.startsWith('نمی')) {
-      return join([{ fi: 'nemi', known: true, gloss: '(not, ongoing)' }, wordInfo(w.slice(3))], '-');
+      return join([{ fi: 'nemī', known: true, gloss: '(not, ongoing)' }, wordInfo(w.slice(3))], '');
     }
     if (w.length > 3 && w.startsWith('می')) {
-      return join([{ fi: 'mi', known: true, gloss: '(ongoing)' }, wordInfo(w.slice(2))], '-');
+      return join([{ fi: 'mī', known: true, gloss: '(ongoing)' }, wordInfo(w.slice(2))], '');
     }
     return { fi: rules(w), known: false };
   }

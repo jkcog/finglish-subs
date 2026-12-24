@@ -63,7 +63,7 @@ Everything is stored on your computer in Chrome's extension storage. The extensi
 ## Limits
 
 - Only works on youtube.com, and only for videos with Persian captions.
-- Finglish has no single standard spelling, so spellings are one reasonable choice, not the only one.
+- Finglish has no single standard spelling. This uses the same one as the rest of the Persian tools, from [persian-core](https://github.com/jkcog/persian-core): ā, ī and ū are the long vowels.
 - Built-in meanings cover about 360 common words and about 40 verbs. Other words use the rules or the online lookup.
 - YouTube changes its internals from time to time, which can break caption loading. If that happens, the extension falls back to reading the on-screen captions.
 
