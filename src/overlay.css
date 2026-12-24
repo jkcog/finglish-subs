@@ -14,12 +14,12 @@
 .fg-fin, .fg-fa {
   display: inline-block;
   padding: 2px 8px;
-  border-radius: 3px;
+  border-radius: 0;
   background: rgba(8, 8, 8, 0.78);
   line-height: 1.35;
 }
 .fg-fin {
-  color: #ffe066;
+  color: #ffb02e;
   font: 500 var(--fg-size)/1.35 Roboto, "YouTube Noto", Arial, sans-serif;
 }
 .fg-fa {
@@ -35,11 +35,11 @@
 .fg-word {
   pointer-events: auto;
   cursor: pointer;
-  border-radius: 3px;
+  border-radius: 0;
 }
 .fg-word:hover { background: rgba(255, 255, 255, 0.22); }
-.fg-guess { border-bottom: 1px dotted rgba(255, 224, 102, 0.8); } /* spelling is a guess */
-.fg-saved { color: #9be58f; }
+.fg-guess { border-bottom: 1px dotted rgba(255, 176, 46, 0.8); } /* spelling is a guess */
+.fg-saved { color: #4fcf95; }
 
 /* word card */
 .fg-card {
@@ -51,29 +51,29 @@
   box-sizing: border-box;
   padding: 12px;
   z-index: 62;
-  background: #181818;
+  background: #0b0b0c;
   color: #fff;
-  border-radius: 10px;
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
-  font: 14px/1.4 Roboto, Arial, sans-serif;
+  border-radius: 0;
+  border: 2px solid #fff;
+  font: 16px/1.4 Roboto, Arial, sans-serif;
   cursor: default;
   text-align: left;
 }
 .fg-card-head { display: flex; align-items: baseline; gap: 10px; }
-.fg-card-fi { color: #ffe066; font-size: 20px; font-weight: 600; }
+.fg-card-fi { color: #ffb02e; font-size: 20px; font-weight: 600; }
 .fg-card-fa { flex: 1; font-size: 22px; text-align: right; }
 .fg-card-x, .fg-card-save, .fg-card-opt {
-  font: inherit; color: #fff; background: #303030; border: 0; border-radius: 6px;
+  font: inherit; color: #fff; background: #303030; border: 0; border-radius: 0;
   padding: 5px 10px; cursor: pointer;
 }
 .fg-card-x:hover, .fg-card-save:hover, .fg-card-opt:hover { background: #444; }
 .fg-card-input {
   box-sizing: border-box; width: 100%; margin-top: 10px; padding: 7px 9px;
-  font: inherit; color: #fff; background: #0f0f0f; border: 1px solid #444; border-radius: 6px;
+  font: inherit; color: #fff; background: #0f0f0f; border: 1px solid #444; border-radius: 0;
 }
-.fg-card-status { margin-top: 6px; color: #aaa; font-size: 12px; }
+.fg-card-status { margin-top: 6px; color: #aaa; font-size: 14px; }
 .fg-card-results { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
-.fg-card-opt { text-align: left; font-size: 13px; }
-.fg-card-ctx { margin-top: 10px; color: #bbb; font-size: 13px; text-align: right; }
+.fg-card-opt { text-align: left; font-size: 15px; }
+.fg-card-ctx { margin-top: 10px; color: #bbb; font-size: 15px; text-align: right; }
 .fg-card-save { width: 100%; margin-top: 10px; padding: 8px; }
-.fg-card-save.fg-saved-btn { background: #2d5a2a; }
+.fg-card-save.fg-saved-btn { background: #0a7a4b; }

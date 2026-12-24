@@ -41,6 +41,13 @@
   chrome.storage.local.get(WORDS_KEY, (r) => {
     saved = r[WORDS_KEY] || {};
     lastShown = '';
+    // Words saved before 0.4 have the old spelling. Bring known ones into line.
+    let changed = false;
+    for (const w of Object.values(saved)) {
+      const now = T.wordInfo(w.fa);
+      if (now.known && now.fi !== w.fi) { w.fi = now.fi; changed = true; }
+    }
+    if (changed) persistSaved();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync') {
@@ -219,7 +226,7 @@
     sentence.dir = 'rtl';
     const save = el('button', 'fg-card-save');
     const refreshSave = () => {
-      save.textContent = saved[fa] ? '✓ Saved (click to remove)' : '+ Save to practice list';
+      save.textContent = saved[fa] ? 'Saved. Tap to remove it.' : 'Save it to practise';
       save.classList.toggle('fg-saved-btn', !!saved[fa]);
     };
     refreshSave();
@@ -249,7 +256,7 @@
           if (card !== c) return;
           status.textContent = '';
           if (res && res.glosses && res.glosses.length) {
-            status.textContent = 'Wiktionary (tap to use):';
+            status.textContent = 'From Wiktionary. Tap one to use it.';
             for (const g of res.glosses) {
               const b = el('button', 'fg-card-opt', g);
               b.addEventListener('click', () => {
@@ -259,16 +266,16 @@
               results.append(b);
             }
           } else if (res && res.error) {
-            status.textContent = "Couldn't reach the dictionary. Type your own meaning.";
+            status.textContent = 'The dictionary can’t be reached. Type your own meaning.';
           } else {
-            status.textContent = 'No dictionary entry found. Type your own meaning.';
+            status.textContent = 'It isn’t in the dictionary. Type your own meaning.';
           }
         })
         .catch(() => {
-          if (card === c) status.textContent = 'Lookup unavailable. Type your own meaning.';
+          if (card === c) status.textContent = 'That didn’t work. Type your own meaning.';
         });
     };
-    const lookupBtn = el('button', 'fg-card-opt', 'Look up meaning online (sends this word to Wiktionary)');
+    const lookupBtn = el('button', 'fg-card-opt', 'Look it up on Wiktionary (sends this word to them)');
     lookupBtn.addEventListener('click', runLookup);
     if (!input.value) {
       if (settings.autoLookup) runLookup();

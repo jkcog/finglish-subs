@@ -50,21 +50,21 @@ Review your practice list with flashcards:
 | Show or hide Finglish | Alt+F on YouTube, or the switch in the toolbar popup      |
 | Change text size      | Slider in the popup                                       |
 | See a word's meaning  | Tap a Finglish word; the video pauses                     |
-| Look up a word online | Tap "Look up meaning online" on the card (off by default) |
-| Save a word           | "Save to practice list" on the card                       |
+| Look up a word online | Tap "Look it up on Wiktionary" on the card (off by default) |
+| Save a word           | "Save it to practise" on the card                       |
 | Practise              | Popup > "Practice words"                                  |
 
 Words with a dotted underline are spelled by a rule rather than from the built-in list, so the spelling is a best guess.
 
 ## Privacy
 
-Everything is stored on your computer in Chrome's extension storage. The extension does not collect or send personal data. The only outside request is to en.wiktionary.org, and only when you tap "Look up meaning online" (or turn on auto-lookup). That request contains the single Persian word you tapped. See `PRIVACY.md`.
+Everything is stored on your computer in Chrome's extension storage. The extension does not collect or send personal data. The only outside request is to en.wiktionary.org, and only when you tap "Look it up on Wiktionary" (or turn on auto-lookup). That request contains the single Persian word you tapped. See `PRIVACY.md`.
 
 ## Limits
 
 - Only works on youtube.com, and only for videos with Persian captions.
 - Finglish has no single standard spelling. This uses the same one as the rest of the Persian tools, from [persian-core](https://github.com/jkcog/persian-core): ā, ī and ū are the long vowels.
-- Built-in meanings cover about 360 common words and about 40 verbs. Other words use the rules or the online lookup.
+- Built-in meanings cover about 670 common words and 40 verbs in all their forms. Other words use the rules or the online lookup.
 - YouTube changes its internals from time to time, which can break caption loading. If that happens, the extension falls back to reading the on-screen captions.
 
 ## Feedback

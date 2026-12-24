@@ -21,7 +21,7 @@ lookup.addEventListener('change', () => chrome.storage.sync.set({ autoLookup: lo
 chrome.storage.local.get('fg:words', (r) => {
   const words = Object.values(r['fg:words'] || {});
   const due = words.filter((w) => w.due <= Date.now()).length;
-  practice.textContent = words.length ? `Practice words (${due} due, ${words.length} saved)` : 'Practice words (none saved yet)';
+  practice.textContent = words.length ? `Practise (${due} due, ${words.length} saved)` : 'Practise (none saved yet)';
 });
 practice.addEventListener('click', () => {
   chrome.tabs.create({ url: chrome.runtime.getURL('practice.html') });
