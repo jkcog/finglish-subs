@@ -1,5 +1,5 @@
 // Vendored build of github.com/jkcog/persian-core (dist/persian-core.global.js),
-// commit aac7a9b. Shared lexicon/transliteration logic also used by noghteh and
+// commit f674669. Shared lexicon/transliteration logic also used by noghteh and
 // harf-bezan. Do not hand-edit: regenerate with `npm run build` in that repo and
 // copy dist/persian-core.global.js here.
 var PersianCore = (() => {
@@ -520,7 +520,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0644\u0628\u062A\u0647",
-      canonical: "albateh",
+      canonical: "albatteh",
       register: "formal",
       pos: "other",
       gloss: "of course",
@@ -4397,7 +4397,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0698\u0644\u0647",
-      canonical: "zhaleh",
+      canonical: "zheleh",
       register: "formal",
       pos: "noun",
       gloss: "jelly",
@@ -5335,7 +5335,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0642\u0635\u0647",
-      canonical: "gheseh",
+      canonical: "ghesseh",
       register: "formal",
       pos: "noun",
       gloss: "story",
@@ -5857,10 +5857,18 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06A9\u06CC",
+      canonical: "k\u012B",
+      register: "formal",
+      pos: "pronoun",
+      gloss: "who",
+      reviewed: false
+    },
+    {
+      persian: "\u06A9\u06CC",
       canonical: "key",
       register: "colloquial",
       pos: "other",
-      gloss: "who/when",
+      gloss: "when",
       reviewed: false,
       sources: {
         harfBezan: "l05-24"
@@ -6079,7 +6087,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06AF\u0648\u062C\u0647",
-      canonical: "g\u016Bjeh",
+      canonical: "gojeh",
       register: "formal",
       pos: "noun",
       gloss: "tomato",
@@ -6301,7 +6309,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u062A\u0634\u06A9\u0631\u0645",
-      canonical: "motshakkeram",
+      canonical: "moteshakkeram",
       register: "formal",
       pos: "other",
       gloss: "thank you",
@@ -6336,7 +6344,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0686",
-      canonical: "mach",
+      canonical: "moch",
       register: "formal",
       pos: "noun",
       gloss: "wrist",
@@ -6528,7 +6536,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0648\u0632",
-      canonical: "m\u016Bz",
+      canonical: "moz",
       register: "formal",
       pos: "noun",
       gloss: "banana",
@@ -8852,7 +8860,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06CC\u0639\u0646\u06CC",
-      canonical: "yan\u012B",
+      canonical: "ya'n\u012B",
       register: "formal",
       pos: "other",
       gloss: "meaning/I mean",
