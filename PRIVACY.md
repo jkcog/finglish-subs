@@ -7,7 +7,7 @@ Last updated: 24 November 2026
 **What is sent.** The extension does not send data to the developer or to any analytics service.
 
 - It requests caption text from YouTube, the same as the YouTube page does, so it can show subtitles.
-- If you tap "Look up meaning online", or turn on auto-lookup, it sends the single Persian word involved to en.wiktionary.org to fetch a definition. Wiktionary's own privacy policy then applies.
+- If you tap "Look it up on Wiktionary", or turn on auto-lookup, it sends the single Persian word involved to en.wiktionary.org to fetch a definition. Wiktionary's own privacy policy then applies.
 
 **What is not collected.** No account, no name, no email, no browsing history, no analytics.
 

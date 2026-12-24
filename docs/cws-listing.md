@@ -28,10 +28,10 @@ and anyone following Persian YouTube content.
 LIMITS
 • Only works on youtube.com, and only for videos that have Persian captions
   (manual or auto-generated).
-• Finglish has no single standard spelling. Spellings here are one reasonable
-  choice, not the only correct one. Words spelled by rule (not from the built-in
-  list) are shown with a dotted underline.
-• Built-in meanings cover roughly 360 common words and 40 verbs. Other words fall
+• Finglish has no single standard spelling. This uses ā, ī and ū for the long
+  vowels, the same as the rest of our Persian tools. Words spelled by rule (not
+  from the built-in list) are shown with a dotted underline.
+• Built-in meanings cover about 670 common words and 40 verbs. Other words fall
   back to spelling rules or an optional online lookup.
 
 PRIVACY
@@ -65,7 +65,7 @@ their saved practice-list words locally in the browser, so they persist between
 sessions.
 
 **host_permissions: https://en.wiktionary.org/***
-Used only when the user explicitly taps "Look up meaning online" (or enables
+Used only when the user explicitly taps "Look it up on Wiktionary" (or enables
 auto-lookup) on a word card, to fetch that single word's definition from
 Wiktionary's public API. No request is made unless the user asks for it.
 

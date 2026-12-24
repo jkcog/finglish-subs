@@ -32,18 +32,18 @@ function renderReview() {
   body.textContent = '';
   const total = Object.keys(words).length;
   if (!total) {
-    body.append(el('p', 'muted', 'No saved words yet. On YouTube, tap a Finglish word and choose "Save to practice list".'));
+    body.append(el('p', 'muted', 'Nothing to practise yet. On YouTube, tap a word in the subtitles and save it.'));
     return;
   }
   const w = words[queue[0]];
   if (!w) {
     const future = Object.values(words).map((x) => x.due).sort((a, b) => a - b)[0];
     const when = future ? new Date(future).toLocaleString() : '';
-    body.append(el('div', 'card', `All caught up. ${when ? 'Next review: ' + when : ''}`));
+    body.append(el('div', 'card', `That’s all for now. ${when ? 'The next one is due ' + when + '.' : ''}`));
     return;
   }
   const card = el('div', 'card');
-  card.append(el('div', 'muted', `${queue.length} left in this session`));
+  card.append(el('div', 'muted', `${queue.length} to go`));
   const fa = el('div', 'fa', w.fa);
   fa.dir = 'rtl';
   card.append(fa);
@@ -56,7 +56,7 @@ function renderReview() {
 
   const actions = el('div', 'actions');
   if (!revealed) {
-    const show = el('button', '', 'Show answer');
+    const show = el('button', 'show', 'Show me');
     show.addEventListener('click', () => {
       revealed = true;
       renderReview();
@@ -65,18 +65,18 @@ function renderReview() {
   } else {
     const ans = el('div', 'answer');
     if (!$('hintFi').checked) ans.append(el('div', 'fi', w.fi));
-    ans.append(el('div', 'gloss', w.gloss || '(no meaning saved: add one in All words)'));
+    ans.append(el('div', 'gloss', w.gloss || 'No meaning saved. Add one in All words.'));
     const link = videoLink(w);
     if (link) {
-      const a = el('a', '', 'Watch in context');
+      const a = el('a', '', 'Watch the moment it was said');
       a.href = link;
       a.target = '_blank';
       a.rel = 'noopener';
       ans.append(a);
     }
     card.append(ans);
-    const again = el('button', 'again', 'Again');
-    const good = el('button', 'good', 'Good');
+    const again = el('button', 'again', 'Not yet');
+    const good = el('button', 'good', 'Got it');
     again.addEventListener('click', () => grade(w, false));
     good.addEventListener('click', () => grade(w, true));
     actions.append(again, good);
@@ -112,7 +112,7 @@ function renderList() {
   }
   const table = el('table');
   const head = el('tr');
-  ['Persian', 'Finglish', 'Meaning', ''].forEach((h) => head.append(el('th', '', h)));
+  ['Persian', 'Sounds like', 'Meaning', ''].forEach((h) => head.append(el('th', '', h)));
   table.append(head);
   for (const w of all) {
     const tr = el('tr');

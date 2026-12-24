@@ -1,0 +1,61 @@
+/* The look shared by every tool: Harf Bezan's. Keep this file the same in each
+   repo, and put anything particular to one tool in its own stylesheet.
+
+   Colour is only for grammar and for right or wrong. Everything else is ink on
+   ground, with square corners and no shadows. */
+@font-face { font-family: Vazirmatn; src: url('fonts/vazirmatn-900.woff2') format('woff2'); font-weight: 900; font-display: swap; }
+@font-face { font-family: Barlow; src: url('fonts/barlow-400.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: Barlow; src: url('fonts/barlow-600.woff2') format('woff2'); font-weight: 600; font-display: swap; }
+@font-face { font-family: Barlow; src: url('fonts/barlow-ext-400.woff2') format('woff2'); font-weight: 400; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F; }
+@font-face { font-family: Barlow; src: url('fonts/barlow-ext-600.woff2') format('woff2'); font-weight: 600; font-display: swap; unicode-range: U+0100-02BA, U+1E00-1E9F; }
+
+:root {
+  color-scheme: light dark;
+  --ink: light-dark(#0b0b0c, #fff);
+  --ground: light-dark(#fff, #0b0b0c);
+  --quiet: light-dark(#5b5f66, #a7abb3);
+  --line: light-dark(#d4d6da, #3a3b3f);
+  --neg: light-dark(#d42a1c, #ff6a55);
+  --prefix: light-dark(#1763d6, #6aa8ff);
+  --ending: light-dark(#a85f00, #ffb02e);
+  --link: light-dark(#0a7a4b, #4fcf95);
+}
+/* A page or a section can ask for one side. */
+.dark { color-scheme: dark; }
+.light { color-scheme: light; }
+.dark, .light { background: var(--ground); color: var(--ink); }
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--ground); color: var(--ink); font: 400 19px/1.45 Barlow, 'Arial Narrow', Arial, sans-serif; }
+h1, h2, h3, p, ul, ol { margin: 0; padding: 0; }
+ul, ol { list-style: none; }
+h1 { font-size: clamp(36px, 10vw, 52px); line-height: 1.1; font-weight: 600; text-wrap: balance; }
+h2 { font-size: 27px; line-height: 1.2; font-weight: 600; text-wrap: balance; }
+h3 { font-size: 23px; line-height: 1.3; font-weight: 600; }
+strong, b { font-weight: 600; }
+a { color: inherit; text-underline-offset: 4px; text-decoration-thickness: 1px; }
+.quiet { color: var(--quiet); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.fa, [lang='fa'] { font-family: Vazirmatn, Tahoma, sans-serif; font-weight: 900; }
+.is-neg { color: var(--neg); }
+.is-prefix { color: var(--prefix); }
+.is-ending { color: var(--ending); }
+.is-link { color: var(--link); }
+
+button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; }
+input { font: inherit; color: inherit; border-radius: 0; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+.primary, .plain { display: inline-block; min-height: 56px; padding: 12px 24px; font-weight: 600; text-align: center; text-decoration: none; border: 2px solid var(--ink); }
+.primary { background: var(--ink); color: var(--ground); }
+.primary:disabled { opacity: 0.35; }
+.text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; padding: 10px 0; }
+
+@media (hover: hover) {
+  .plain:hover { background: var(--ink); color: var(--ground); }
+  .primary:hover:enabled, a.primary:hover { background: var(--ground); color: var(--ink); }
+  a:hover, .text:hover { text-decoration-thickness: 3px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

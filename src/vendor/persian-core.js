@@ -1,5 +1,5 @@
 // Vendored build of github.com/jkcog/persian-core (dist/persian-core.global.js),
-// commit 0a31c7b. Shared lexicon/transliteration logic also used by noghteh and
+// commit f674669. Shared lexicon/transliteration logic also used by noghteh and
 // harf-bezan. Do not hand-edit: regenerate with `npm run build` in that repo and
 // copy dist/persian-core.global.js here.
 var PersianCore = (() => {
@@ -41,15 +41,11 @@ var PersianCore = (() => {
   var consonant = (...latin) => latin.map((l) => ({ latin: l, kind: "consonant" }));
   var long = (...latin) => latin.map((l) => ({ latin: l, kind: "long" }));
   var SOUNDS = {
-    // NB: ا's long sound is deliberately *not* extended to plain 'a' the way
-    // و/ه are to 'o'/'e' below - ا already matches plain 'a' word-initially as
-    // a short-vowel carrier (اسب "asb"), and extending its long option too
-    // would make every such word ambiguous between "short a" and "long ā"
-    // with no way to tell them apart. The handful of words this leaves
-    // unaligned (خواست-family, آمد-family - و silent before a long ا spelled
-    // plain "a") fail honestly instead, and get flagged in seed.notes.md.
+    // آ is always long, so a plain 'a' for it is just a missing macron. ا is
+    // the same everywhere except at the start of a word, where it can seat a
+    // short vowel (اسب "asb") - see LONG_A in optionsFor.
     \u0627: long("\u0101"),
-    \u0622: long("\u0101"),
+    \u0622: long("\u0101", "aa", "a"),
     \u0628: consonant("b"),
     \u067E: consonant("p"),
     \u062A: consonant("t"),
@@ -85,13 +81,11 @@ var PersianCore = (() => {
       ...consonant("v"),
       ...long("\u016B", "oo", "u"),
       // 'u': extension, harf-bezan's "unjā" convention
-      // extension: a bare 'o' is genuinely ambiguous between long and short -
-      // both options match the identical input, so alignVowels's widened
-      // ambiguity check (below) correctly flags it rather than silently
-      // picking one. Long listed first so an existing caller that ignores
-      // `ambiguous` keeps today's output where it happened to be right.
-      { latin: "o", kind: "long" },
+      // extension: a bare 'o' can be a short vowel (برو "boro") or a casual
+      // spelling of the long one (اومدم "omadam"). Short is listed first so a
+      // caller that ignores `ambiguous` keeps the vowel as it was typed.
       { latin: "o", kind: "short" },
+      { latin: "o", kind: "long" },
       { latin: "", kind: "silent" }
     ],
     \u0647: [
@@ -104,8 +98,9 @@ var PersianCore = (() => {
   };
   var KNOWN_LETTERS = new Set(Object.keys(SOUNDS));
   var primaryLatinSound = (ch) => SOUNDS[ch][0].latin;
-  var optionsFor = (ch, index, next) => {
-    const sounds = SOUNDS[ch];
+  var LONG_A = long("\u0101", "aa", "a");
+  var optionsFor = (ch, atStart, next) => {
+    const sounds = ch === "\u0627" && !atStart ? LONG_A : SOUNDS[ch];
     if (!sounds) throw new Error(`No sounds defined for "${ch}"`);
     const out = [];
     for (const s of sounds) {
@@ -114,7 +109,7 @@ var PersianCore = (() => {
         out.push({ latin: s.latin + s.latin, kind: "consonant", doubled: true });
       }
     }
-    if (index === 0 && (ch === "\u0627" || ch === "\u0639")) {
+    if (atStart && (ch === "\u0627" || ch === "\u0639")) {
       for (const v of SHORT_VOWELS) out.push({ latin: v, kind: "carrier", vowel: v });
       if (ch === "\u0627" && next === "\u06CC") out.push({ latin: "", kind: "silent" });
       if (ch === "\u0627" && next === "\u0648") out.push({ latin: "", kind: "silent" });
@@ -122,16 +117,16 @@ var PersianCore = (() => {
     return out;
   };
   var normalise = (s) => s.toLowerCase().replace(/[’‘]/g, "'");
-  var alignAll = (chars, latin) => {
+  var alignAll = (chars, latin, starts) => {
     const walk = (i, j) => {
       if (i === chars.length) return j === latin.length ? [{ letters: [], slots: [] }] : [];
       const results = [];
-      const starts = [{ j, slot: null }];
+      const tries = [{ j, slot: null }];
       if (i > 0 && SHORT_VOWELS.includes(latin[j])) {
-        starts.push({ j: j + 1, slot: { on: i - 1, vowel: latin[j] } });
+        tries.push({ j: j + 1, slot: { on: i - 1, vowel: latin[j] } });
       }
-      for (const start of starts) {
-        for (const opt of optionsFor(chars[i], i, chars[i + 1])) {
+      for (const start of tries) {
+        for (const opt of optionsFor(chars[i], starts.has(i), chars[i + 1])) {
           if (!latin.startsWith(opt.latin, start.j)) continue;
           for (const rest of walk(i + 1, start.j + opt.latin.length)) {
             const letter = { kind: opt.kind, latin: opt.latin };
@@ -150,9 +145,9 @@ var PersianCore = (() => {
     };
     return walk(0, 0);
   };
-  var alignVowels = (persian, transliteration) => {
+  var alignVowels = (persian, transliteration, starts = /* @__PURE__ */ new Set([0])) => {
     const chars = [...persian];
-    const alignments = alignAll(chars, normalise(transliteration));
+    const alignments = alignAll(chars, normalise(transliteration), starts);
     if (alignments.length === 0) return { ok: false, slots: [], letters: [], ambiguous: false };
     const fewest = Math.min(...alignments.map((a) => a.slots.length));
     const best = alignments.filter((a) => a.slots.length === fewest);
@@ -167,9 +162,16 @@ var PersianCore = (() => {
   var toAscii = (canonical) => canonical.normalize("NFC").replace(/[āīū]/g, (ch) => ASCII_MAP[ch]);
   var LONG_VOWEL_FOR = { \u0627: "\u0101", \u0622: "\u0101", \u0648: "\u016B", \u06CC: "\u012B", \u0647: "eh" };
   var toMacron = (persian, transliteration) => {
-    const clean = persian.normalize("NFC").replace(/‌/g, "");
+    const parts = persian.normalize("NFC").split("\u200C");
+    const clean = parts.join("");
+    const starts = /* @__PURE__ */ new Set([0]);
+    let at = 0;
+    for (const part of parts) {
+      starts.add(at);
+      at += [...part].length;
+    }
     const chars = [...clean];
-    const aligned = alignVowels(clean, transliteration);
+    const aligned = alignVowels(clean, transliteration, starts);
     if (!aligned.ok) return { ok: false, canonical: null, ambiguous: false };
     let canonical = "";
     chars.forEach((ch, i) => {
@@ -285,7 +287,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u062E\u0631",
-      canonical: "akhar",
+      canonical: "\u0101khar",
       register: "formal",
       pos: "other",
       gloss: "last/end",
@@ -293,7 +295,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u062E\u0631\u06CC\u0646",
-      canonical: "akharin",
+      canonical: "\u0101khar\u012Bn",
       register: "formal",
       pos: "other",
       gloss: "last",
@@ -301,7 +303,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u062F\u0645",
-      canonical: "adam",
+      canonical: "\u0101dam",
       register: "formal",
       pos: "other",
       gloss: "person/man",
@@ -342,7 +344,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0642\u0627",
-      canonical: "agha",
+      canonical: "\u0101gh\u0101",
       register: "formal",
       pos: "other",
       gloss: "mister/sir",
@@ -350,7 +352,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0642\u0627\u06CC",
-      canonical: "aghaye",
+      canonical: "\u0101gh\u0101ye",
       register: "formal",
       pos: "other",
       gloss: "Mr.",
@@ -358,7 +360,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0645\u062F",
-      canonical: "amad",
+      canonical: "\u0101mad",
       register: "formal",
       pos: "other",
       gloss: "came",
@@ -366,7 +368,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0645\u062F\u0645",
-      canonical: "amadam",
+      canonical: "\u0101madam",
       register: "formal",
       pos: "other",
       gloss: "I came",
@@ -374,7 +376,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0645\u062F\u0646",
-      canonical: "amadan",
+      canonical: "\u0101madan",
       register: "formal",
       pos: "verb",
       gloss: "to come",
@@ -382,7 +384,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0646",
-      canonical: "an",
+      canonical: "\u0101n",
       register: "formal",
       pos: "other",
       gloss: "that",
@@ -390,7 +392,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0646\u062C\u0627",
-      canonical: "anja",
+      canonical: "\u0101nj\u0101",
       register: "formal",
       pos: "other",
       gloss: "there",
@@ -398,7 +400,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0622\u0646\u0647\u0627",
-      canonical: "anha",
+      canonical: "\u0101nh\u0101",
       register: "formal",
       pos: "other",
       gloss: "they",
@@ -500,7 +502,10 @@ var PersianCore = (() => {
       register: "colloquial",
       pos: "other",
       gloss: "if",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l12-01"
+      }
     },
     {
       persian: "\u0627\u0644\u0627\u0646",
@@ -515,7 +520,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0644\u0628\u062A\u0647",
-      canonical: "albateh",
+      canonical: "albatteh",
       register: "formal",
       pos: "other",
       gloss: "of course",
@@ -523,7 +528,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0645\u0627",
-      canonical: "amma",
+      canonical: "amm\u0101",
       register: "formal",
       pos: "other",
       gloss: "but",
@@ -610,7 +615,10 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "English",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-06"
+      }
     },
     {
       persian: "\u0627\u0646\u06AF\u0648\u0631",
@@ -644,7 +652,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0648\u0644\u06CC\u0646",
-      canonical: "aval\u012Bn",
+      canonical: "avval\u012Bn",
       register: "formal",
       pos: "other",
       gloss: "first",
@@ -667,7 +675,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "omad",
+          fin: "\u016Bmad",
           role: "stem",
           gloss: "came (past stem)"
         },
@@ -706,12 +714,12 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "omad",
+          fin: "\u016Bmad",
           role: "stem",
           gloss: "came (past stem)"
         },
         {
-          fin: "im",
+          fin: "\u012Bm",
           role: "ending",
           gloss: "we"
         }
@@ -729,7 +737,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "un",
+          fin: "\u016Bn",
           role: "plain",
           gloss: "he/she"
         }
@@ -740,7 +748,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0648\u0646\u0627",
-      canonical: "oona",
+      canonical: "\u016Bn\u0101",
       register: "colloquial",
       pos: "other",
       gloss: "they",
@@ -759,7 +767,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u0648\u0646\u0647\u0627",
-      canonical: "oonha",
+      canonical: "\u016Bnh\u0101",
       register: "colloquial",
       pos: "other",
       gloss: "they",
@@ -778,7 +786,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u06CC\u0634\u0627\u0646",
-      canonical: "ishan",
+      canonical: "\u012Bsh\u0101n",
       register: "formal",
       pos: "other",
       gloss: "he/she(formal)",
@@ -790,7 +798,10 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "this",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l07-19"
+      }
     },
     {
       persian: "\u0627\u06CC\u0646\u062C\u0627",
@@ -804,6 +815,29 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0627\u06CC\u0646\u062C\u0627\u0633\u062A",
+      canonical: "\u012Bnj\u0101st",
+      register: "formal",
+      pos: "verb",
+      gloss: "is here",
+      reviewed: false,
+      parts: [
+        {
+          fin: "\u012Bnj\u0101",
+          role: "stem",
+          gloss: "here"
+        },
+        {
+          fin: "st",
+          role: "ending",
+          gloss: "is"
+        }
+      ],
+      sources: {
+        harfBezan: "l11-06"
+      }
+    },
+    {
       persian: "\u0627\u06CC\u0646\u06A9\u0647",
       canonical: "\u012Bnkeh",
       register: "formal",
@@ -813,7 +847,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0627\u06CC\u0646\u0647\u0627",
-      canonical: "inha",
+      canonical: "\u012Bnh\u0101",
       register: "formal",
       pos: "other",
       gloss: "these",
@@ -821,11 +855,14 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627",
-      canonical: "ba",
+      canonical: "b\u0101",
       register: "formal",
       pos: "other",
       gloss: "with",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-19"
+      }
     },
     {
       persian: "\u0628\u0627\u0628\u0627",
@@ -873,7 +910,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0632",
-      canonical: "baz",
+      canonical: "b\u0101z",
       register: "formal",
       pos: "other",
       gloss: "again/open",
@@ -881,7 +918,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0632\u0645",
-      canonical: "bazam",
+      canonical: "b\u0101zam",
       register: "colloquial",
       pos: "other",
       gloss: "again",
@@ -900,7 +937,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634",
-      canonical: "bash",
+      canonical: "b\u0101sh",
       register: "formal",
       pos: "other",
       gloss: "be!",
@@ -908,7 +945,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u062F",
-      canonical: "bashad",
+      canonical: "b\u0101shad",
       register: "formal",
       pos: "other",
       gloss: "may be",
@@ -916,7 +953,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u0645",
-      canonical: "basham",
+      canonical: "b\u0101sham",
       register: "formal",
       pos: "other",
       gloss: "I may be",
@@ -924,7 +961,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u0646\u062F",
-      canonical: "bashand",
+      canonical: "b\u0101shand",
       register: "formal",
       pos: "other",
       gloss: "they may be",
@@ -932,7 +969,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u0647",
-      canonical: "basheh",
+      canonical: "b\u0101sheh",
       register: "formal",
       pos: "other",
       gloss: "okay/may be",
@@ -940,7 +977,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u06CC",
-      canonical: "bashi",
+      canonical: "b\u0101sh\u012B",
       register: "formal",
       pos: "other",
       gloss: "you may be",
@@ -948,7 +985,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0634\u06CC\u062F",
-      canonical: "bashid",
+      canonical: "b\u0101sh\u012Bd",
       register: "formal",
       pos: "other",
       gloss: "you (pl.) may be",
@@ -967,7 +1004,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0627\u0644\u0627",
-      canonical: "bala",
+      canonical: "b\u0101l\u0101",
       register: "formal",
       pos: "other",
       gloss: "up/above",
@@ -1022,9 +1059,57 @@ var PersianCore = (() => {
       persian: "\u0628\u0628\u06CC\u0646\u0645",
       canonical: "beb\u012Bnam",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "(that) I see",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "b\u012Bn",
+          role: "stem",
+          gloss: "see"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-07"
+      }
+    },
+    {
+      persian: "\u0628\u062A\u0648\u0646\u0645",
+      canonical: "bet\u016Bnam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "(that) I can",
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "t\u016Bn",
+          role: "stem",
+          gloss: "can"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-03"
+      }
     },
     {
       persian: "\u0628\u0686\u0647",
@@ -1035,6 +1120,62 @@ var PersianCore = (() => {
       reviewed: false,
       sources: {
         noghteh: 66
+      }
+    },
+    {
+      persian: "\u0628\u062E\u0631\u0645",
+      canonical: "bekharam",
+      register: "formal",
+      pos: "verb",
+      gloss: "(that) I buy",
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "khar",
+          role: "stem",
+          gloss: "buy"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-05"
+      }
+    },
+    {
+      persian: "\u0628\u062E\u0631\u06CC",
+      canonical: "bekhar\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "(that) you buy",
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "khar",
+          role: "stem",
+          gloss: "buy"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-06"
       }
     },
     {
@@ -1120,7 +1261,7 @@ var PersianCore = (() => {
           gloss: "eat"
         },
         {
-          fin: "e",
+          fin: "eh",
           role: "ending",
           gloss: "he/she"
         }
@@ -1148,7 +1289,7 @@ var PersianCore = (() => {
           gloss: "eat"
         },
         {
-          fin: "i",
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -1176,7 +1317,7 @@ var PersianCore = (() => {
           gloss: "eat"
         },
         {
-          fin: "im",
+          fin: "\u012Bm",
           role: "ending",
           gloss: "we"
         }
@@ -1246,7 +1387,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0631\u0627\u06CC",
-      canonical: "baraye",
+      canonical: "bar\u0101ye",
       register: "formal",
       pos: "other",
       gloss: "for",
@@ -1371,7 +1512,7 @@ var PersianCore = (() => {
           gloss: "go"
         },
         {
-          fin: "e",
+          fin: "eh",
           role: "ending",
           gloss: "he/she"
         }
@@ -1382,11 +1523,11 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u0631\u0648",
-      canonical: "bor\u016B",
+      canonical: "boro",
       register: "formal",
       pos: "other",
       gloss: "go!",
-      reviewed: false
+      reviewed: true
     },
     {
       persian: "\u0628\u0631\u06CC",
@@ -1407,7 +1548,7 @@ var PersianCore = (() => {
           gloss: "go"
         },
         {
-          fin: "i",
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -1443,7 +1584,7 @@ var PersianCore = (() => {
           gloss: "go"
         },
         {
-          fin: "im",
+          fin: "\u012Bm",
           role: "ending",
           gloss: "we"
         }
@@ -1471,7 +1612,7 @@ var PersianCore = (() => {
           gloss: "go"
         },
         {
-          fin: "in",
+          fin: "\u012Bn",
           role: "ending",
           gloss: "you all"
         }
@@ -1499,12 +1640,69 @@ var PersianCore = (() => {
       gloss: "big",
       reviewed: false,
       sources: {
-        noghteh: 86
+        noghteh: 86,
+        harfBezan: "l11-18"
+      }
+    },
+    {
+      persian: "\u0628\u0632\u0646\u0645",
+      canonical: "bezanam",
+      register: "formal",
+      pos: "verb",
+      gloss: "(that) I hit/do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-07"
+      }
+    },
+    {
+      persian: "\u0628\u0632\u0646\u06CC",
+      canonical: "bezan\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "(that) you hit/do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-09"
       }
     },
     {
       persian: "\u0628\u0633\u06CC\u0627\u0631",
-      canonical: "besyar",
+      canonical: "besy\u0101r",
       register: "formal",
       pos: "other",
       gloss: "very",
@@ -1548,14 +1746,34 @@ var PersianCore = (() => {
     {
       persian: "\u0628\u06AF\u0645",
       canonical: "begam",
-      register: "formal",
-      pos: "other",
+      register: "colloquial",
+      pos: "verb",
       gloss: "(that) I say",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "be",
+          role: "prefix",
+          gloss: "'to' (subjunctive)"
+        },
+        {
+          fin: "g",
+          role: "stem",
+          gloss: "say"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-23"
+      }
     },
     {
       persian: "\u0628\u06AF\u0648",
-      canonical: "beg\u016B",
+      canonical: "bego",
       register: "formal",
       pos: "other",
       gloss: "say!/tell!",
@@ -1648,15 +1866,40 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "was",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "b\u016Bd",
+          role: "stem",
+          gloss: "was"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-26"
+      }
     },
     {
       persian: "\u0628\u0648\u062F\u0645",
       canonical: "b\u016Bdam",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "I was",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "b\u016Bd",
+          role: "stem",
+          gloss: "was"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-34"
+      }
     },
     {
       persian: "\u0628\u0648\u062F\u0646",
@@ -1708,11 +1951,26 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u06CC\u0627",
-      canonical: "biya",
+      canonical: "biy\u0101",
       register: "formal",
       pos: "other",
       gloss: "come!",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "bi",
+          role: "prefix",
+          gloss: "order"
+        },
+        {
+          fin: "y\u0101",
+          role: "stem",
+          gloss: "come"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-08"
+      }
     },
     {
       persian: "\u0628\u06CC\u0627\u062F",
@@ -1884,7 +2142,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0628\u06CC\u0627\u06CC\u06CC\u062F",
-      canonical: "biyayid",
+      canonical: "biy\u0101y\u012Bd",
       register: "formal",
       pos: "other",
       gloss: "come!(pl.)",
@@ -1971,7 +2229,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u067E\u0627\u06CC\u06CC\u0646",
-      canonical: "paeen",
+      canonical: "p\u0101y\u012Bn",
       register: "formal",
       pos: "other",
       gloss: "down/below",
@@ -2139,7 +2397,8 @@ var PersianCore = (() => {
       gloss: "money",
       reviewed: false,
       sources: {
-        noghteh: 50
+        noghteh: 50,
+        harfBezan: "l08-16"
       }
     },
     {
@@ -2166,7 +2425,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062A\u0627",
-      canonical: "ta",
+      canonical: "t\u0101",
       register: "formal",
       pos: "other",
       gloss: "until/to",
@@ -2253,9 +2512,17 @@ var PersianCore = (() => {
       persian: "\u062A\u0648",
       canonical: "t\u016B",
       register: "colloquial",
-      pos: "other",
+      pos: "preposition",
+      gloss: "in/inside",
+      reviewed: false
+    },
+    {
+      persian: "\u062A\u0648",
+      canonical: "to",
+      register: "colloquial",
+      pos: "pronoun",
       gloss: "you(sg.)",
-      reviewed: false,
+      reviewed: true,
       parts: [
         {
           fin: "to",
@@ -2269,7 +2536,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062A\u0648\u0627\u0646\u0645",
-      canonical: "tavanam",
+      canonical: "tav\u0101nam",
       register: "formal",
       pos: "other",
       gloss: "I can",
@@ -2323,7 +2590,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062A\u0648\u06CC",
-      canonical: "tooye",
+      canonical: "t\u016Bye",
       register: "formal",
       pos: "other",
       gloss: "inside",
@@ -2342,7 +2609,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062C\u0627",
-      canonical: "ja",
+      canonical: "j\u0101",
       register: "formal",
       pos: "other",
       gloss: "place",
@@ -2350,7 +2617,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062C\u0627\u0646",
-      canonical: "jan",
+      canonical: "j\u0101n",
       register: "formal",
       pos: "other",
       gloss: "life/dear",
@@ -2377,7 +2644,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062C\u0644\u0648",
-      canonical: "jel\u016B",
+      canonical: "jelo",
       register: "formal",
       pos: "other",
       gloss: "front/ahead",
@@ -2407,7 +2674,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062C\u0648\u0627\u0628",
-      canonical: "javab",
+      canonical: "jav\u0101b",
       register: "formal",
       pos: "other",
       gloss: "answer",
@@ -2503,7 +2770,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0686\u0637\u0648\u0631",
-      canonical: "chet\u016Br",
+      canonical: "chetor",
       register: "formal",
       pos: "other",
       gloss: "how",
@@ -2610,7 +2877,33 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "something",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l08-26"
+      }
+    },
+    {
+      persian: "\u0686\u06CC\u0647",
+      canonical: "ch\u012Byeh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "what is it?",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ch\u012B",
+          role: "stem",
+          gloss: "what"
+        },
+        {
+          fin: "yeh",
+          role: "ending",
+          gloss: "is it"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-22"
+      }
     },
     {
       persian: "\u062D\u0627\u0636\u0631",
@@ -2625,7 +2918,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062D\u0627\u0644\u0627",
-      canonical: "hala",
+      canonical: "h\u0101l\u0101",
       register: "formal",
       pos: "other",
       gloss: "now",
@@ -2641,7 +2934,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062D\u062A\u06CC",
-      canonical: "hatta",
+      canonical: "hatt\u0101",
       register: "formal",
       pos: "other",
       gloss: "even",
@@ -2655,7 +2948,8 @@ var PersianCore = (() => {
       gloss: "letter / Word",
       reviewed: false,
       sources: {
-        noghteh: 234
+        noghteh: 234,
+        harfBezan: "l10-01"
       }
     },
     {
@@ -2704,7 +2998,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0627\u0646\u0645",
-      canonical: "khanom",
+      canonical: "kh\u0101nom",
       register: "formal",
       pos: "other",
       gloss: "lady/Mrs.",
@@ -2723,7 +3017,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0627\u0646\u0648\u0627\u062F\u0647",
-      canonical: "khanevadeh",
+      canonical: "kh\u0101nev\u0101deh",
       register: "formal",
       pos: "other",
       gloss: "family",
@@ -2739,7 +3033,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u062F\u0627",
-      canonical: "khoda",
+      canonical: "khod\u0101",
       register: "formal",
       pos: "other",
       gloss: "God",
@@ -2747,7 +3041,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u062F\u0627\u062D\u0627\u0641\u0638",
-      canonical: "khodahafez",
+      canonical: "khod\u0101h\u0101fez",
       register: "formal",
       pos: "other",
       gloss: "goodbye",
@@ -2755,7 +3049,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u062F\u0627\u06CC\u0627",
-      canonical: "khodaya",
+      canonical: "khod\u0101y\u0101",
       register: "formal",
       pos: "other",
       gloss: "oh God",
@@ -2795,6 +3089,52 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u062E\u0631\u06CC\u062F\u0645",
+      canonical: "khar\u012Bdam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I bought",
+      reviewed: false,
+      parts: [
+        {
+          fin: "khar\u012Bd",
+          role: "stem",
+          gloss: "bought"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-29"
+      }
+    },
+    {
+      persian: "\u062E\u0631\u06CC\u062F\u06CC",
+      canonical: "khar\u012Bd\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you bought",
+      reviewed: false,
+      parts: [
+        {
+          fin: "khar\u012Bd",
+          role: "stem",
+          gloss: "bought"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-26"
+      }
+    },
+    {
       persian: "\u062E\u0637",
       canonical: "khat",
       register: "formal",
@@ -2818,7 +3158,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0633\u062A",
-      canonical: "khast",
+      canonical: "kh\u0101st",
       register: "formal",
       pos: "other",
       gloss: "wanted",
@@ -2826,7 +3166,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0633\u062A\u0645",
-      canonical: "khastam",
+      canonical: "kh\u0101stam",
       register: "formal",
       pos: "other",
       gloss: "I wanted",
@@ -2834,7 +3174,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0633\u062A\u0646",
-      canonical: "khastan",
+      canonical: "kh\u0101stan",
       register: "formal",
       pos: "verb",
       gloss: "to want",
@@ -2842,7 +3182,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0645",
-      canonical: "khaam",
+      canonical: "kh\u0101m",
       register: "colloquial",
       pos: "other",
       gloss: "I want",
@@ -2850,7 +3190,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0647\u062F",
-      canonical: "khahad",
+      canonical: "kh\u0101had",
       register: "formal",
       pos: "other",
       gloss: "will/wants",
@@ -2869,7 +3209,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0647\u0634",
-      canonical: "khahesh",
+      canonical: "kh\u0101hesh",
       register: "formal",
       pos: "other",
       gloss: "please/request",
@@ -2877,7 +3217,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0647\u0645",
-      canonical: "khaham",
+      canonical: "kh\u0101ham",
       register: "formal",
       pos: "other",
       gloss: "I will/want",
@@ -2885,7 +3225,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0627\u0647\u06CC",
-      canonical: "khahi",
+      canonical: "kh\u0101h\u012B",
       register: "formal",
       pos: "other",
       gloss: "you will/want",
@@ -2899,28 +3239,82 @@ var PersianCore = (() => {
       gloss: "good",
       reviewed: false,
       sources: {
-        noghteh: 29
+        noghteh: 29,
+        harfBezan: "l07-01"
+      }
+    },
+    {
+      persian: "\u062E\u0648\u0628\u0645",
+      canonical: "kh\u016Bbam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I'm well",
+      reviewed: false,
+      parts: [
+        {
+          fin: "kh\u016Bb",
+          role: "stem",
+          gloss: "good"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I am"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-31"
       }
     },
     {
       persian: "\u062E\u0648\u0628\u0647",
       canonical: "kh\u016Bbeh",
-      register: "formal",
-      pos: "other",
+      register: "colloquial",
+      pos: "verb",
       gloss: "it's good",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "kh\u016Bb",
+          role: "stem",
+          gloss: "good"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "it is"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-02"
+      }
     },
     {
       persian: "\u062E\u0648\u0628\u06CC",
       canonical: "kh\u016Bb\u012B",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "you're good/goodness",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "kh\u016Bb",
+          role: "stem",
+          gloss: "good"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you are"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-32"
+      }
     },
     {
       persian: "\u062E\u0648\u062F",
-      canonical: "kh\u016Bd",
+      canonical: "khod",
       register: "formal",
       pos: "other",
       gloss: "self",
@@ -2928,7 +3322,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u062A",
-      canonical: "kh\u016Bdat",
+      canonical: "khodat",
       register: "formal",
       pos: "other",
       gloss: "yourself",
@@ -2936,7 +3330,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u0634",
-      canonical: "kh\u016Bdash",
+      canonical: "khodash",
       register: "formal",
       pos: "other",
       gloss: "himself/herself",
@@ -2944,7 +3338,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u062F\u0645",
-      canonical: "kh\u016Bdam",
+      canonical: "khodam",
       register: "formal",
       pos: "other",
       gloss: "myself",
@@ -2990,6 +3384,29 @@ var PersianCore = (() => {
       reviewed: false
     },
     {
+      persian: "\u062E\u0648\u0631\u062F\u06CC",
+      canonical: "khord\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you ate",
+      reviewed: false,
+      parts: [
+        {
+          fin: "khord",
+          role: "stem",
+          gloss: "ate"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-28"
+      }
+    },
+    {
       persian: "\u062E\u0648\u0631\u0634\u06CC\u062F",
       canonical: "khorsh\u012Bd",
       register: "formal",
@@ -3002,7 +3419,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u0648\u0634\u062D\u0627\u0644",
-      canonical: "khoshhal",
+      canonical: "khoshh\u0101l",
       register: "formal",
       pos: "other",
       gloss: "happy",
@@ -3014,7 +3431,10 @@ var PersianCore = (() => {
       register: "colloquial",
       pos: "other",
       gloss: "house",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l11-10"
+      }
     },
     {
       persian: "\u062E\u06CC\u0627\u0631",
@@ -3029,7 +3449,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062E\u06CC\u0644\u06CC",
-      canonical: "khe\u012Bl\u012B",
+      canonical: "kheyl\u012B",
       register: "formal",
       pos: "other",
       gloss: "very/a lot",
@@ -3037,7 +3457,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u062F",
-      canonical: "dad",
+      canonical: "d\u0101d",
       register: "formal",
       pos: "other",
       gloss: "gave",
@@ -3045,7 +3465,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u062F\u0645",
-      canonical: "dadam",
+      canonical: "d\u0101dam",
       register: "formal",
       pos: "other",
       gloss: "I gave",
@@ -3053,7 +3473,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u062F\u0647",
-      canonical: "dadeh",
+      canonical: "d\u0101deh",
       register: "formal",
       pos: "other",
       gloss: "given",
@@ -3061,7 +3481,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u0631\u062F",
-      canonical: "darad",
+      canonical: "d\u0101rad",
       register: "formal",
       pos: "other",
       gloss: "he/she has",
@@ -3092,7 +3512,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u0631\u0646\u062F",
-      canonical: "darand",
+      canonical: "d\u0101rand",
       register: "formal",
       pos: "other",
       gloss: "they have",
@@ -3100,23 +3520,53 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u0631\u0647",
-      canonical: "dareh",
+      canonical: "d\u0101reh",
       register: "colloquial",
-      pos: "other",
+      pos: "verb",
       gloss: "has",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "he/she"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-10"
+      }
     },
     {
       persian: "\u062F\u0627\u0631\u06CC",
-      canonical: "dari",
+      canonical: "d\u0101r\u012B",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "you have",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-05"
+      }
     },
     {
       persian: "\u062F\u0627\u0631\u06CC\u062F",
-      canonical: "darid",
+      canonical: "d\u0101r\u012Bd",
       register: "formal",
       pos: "other",
       gloss: "you (pl.) have",
@@ -3124,15 +3574,53 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u0631\u06CC\u0645",
-      canonical: "darim",
+      canonical: "d\u0101r\u012Bm",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "we have",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "\u012Bm",
+          role: "ending",
+          gloss: "we"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-15"
+      }
+    },
+    {
+      persian: "\u062F\u0627\u0634\u062A\u0645",
+      canonical: "d\u0101shtam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I had",
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u0101sht",
+          role: "stem",
+          gloss: "had"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-22"
+      }
     },
     {
       persian: "\u062F\u0627\u0646\u0645",
-      canonical: "danam",
+      canonical: "d\u0101nam",
       register: "formal",
       pos: "other",
       gloss: "I know",
@@ -3140,7 +3628,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0627\u0646\u06CC",
-      canonical: "dani",
+      canonical: "d\u0101n\u012B",
       register: "formal",
       pos: "other",
       gloss: "you know",
@@ -3170,7 +3658,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0631\u0628\u0627\u0631\u0647",
-      canonical: "darbareh",
+      canonical: "darb\u0101reh",
       register: "formal",
       pos: "other",
       gloss: "about",
@@ -3274,7 +3762,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0646\u06CC\u0627",
-      canonical: "donya",
+      canonical: "dony\u0101",
       register: "formal",
       pos: "other",
       gloss: "world",
@@ -3315,7 +3803,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u062F\u0648\u0628\u0627\u0631\u0647",
-      canonical: "dobareh",
+      canonical: "dob\u0101reh",
       register: "formal",
       pos: "other",
       gloss: "again",
@@ -3329,7 +3817,31 @@ var PersianCore = (() => {
       gloss: "friend",
       reviewed: false,
       sources: {
-        noghteh: 26
+        noghteh: 26,
+        harfBezan: "l08-19"
+      }
+    },
+    {
+      persian: "\u062F\u0648\u0633\u062A\u0645",
+      canonical: "d\u016Bstam",
+      register: "formal",
+      pos: "verb",
+      gloss: "my friend",
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u016Bst",
+          role: "stem",
+          gloss: "friend"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "my"
+        }
+      ],
+      sources: {
+        harfBezan: "l11-01"
       }
     },
     {
@@ -3342,14 +3854,6 @@ var PersianCore = (() => {
       sources: {
         noghteh: 279
       }
-    },
-    {
-      persian: "\u06A9\u0646\u062F\u0646",
-      canonical: "kandan",
-      register: "formal",
-      pos: "verb",
-      gloss: "to dig/pull/pluck",
-      reviewed: false
     },
     {
       persian: "\u062F\u0648\u063A",
@@ -3406,9 +3910,24 @@ var PersianCore = (() => {
       persian: "\u062F\u06CC\u062F\u06CC",
       canonical: "d\u012Bd\u012B",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "you saw",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "d\u012Bd",
+          role: "stem",
+          gloss: "saw"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l09-27"
+      }
     },
     {
       persian: "\u062F\u06CC\u0631",
@@ -3473,7 +3992,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0631\u0627",
-      canonical: "ra",
+      canonical: "r\u0101",
       register: "formal",
       pos: "other",
       gloss: "(object marker)",
@@ -3492,7 +4011,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0631\u0627\u0647",
-      canonical: "rah",
+      canonical: "r\u0101h",
       register: "formal",
       pos: "other",
       gloss: "way/road",
@@ -3584,7 +4103,7 @@ var PersianCore = (() => {
           gloss: "went (past stem)"
         },
         {
-          fin: "i",
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -3622,7 +4141,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0631\u0648",
-      canonical: "r\u016B",
+      canonical: "ro",
       register: "formal",
       pos: "other",
       gloss: "(object marker/colloq.)",
@@ -3690,7 +4209,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0631\u0648\u06CC",
-      canonical: "rooye",
+      canonical: "r\u016Bye",
       register: "formal",
       pos: "other",
       gloss: "on/face",
@@ -3716,6 +4235,52 @@ var PersianCore = (() => {
       reviewed: false,
       sources: {
         noghteh: 21
+      }
+    },
+    {
+      persian: "\u0632\u062F\u0645",
+      canonical: "zadam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I hit/did",
+      reviewed: false,
+      parts: [
+        {
+          fin: "zad",
+          role: "stem",
+          gloss: "did"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-35"
+      }
+    },
+    {
+      persian: "\u0632\u062F\u06CC\u0645",
+      canonical: "zad\u012Bm",
+      register: "formal",
+      pos: "verb",
+      gloss: "we hit/did",
+      reviewed: false,
+      parts: [
+        {
+          fin: "zad",
+          role: "stem",
+          gloss: "did"
+        },
+        {
+          fin: "\u012Bm",
+          role: "ending",
+          gloss: "we"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-18"
       }
     },
     {
@@ -3782,6 +4347,17 @@ var PersianCore = (() => {
       reviewed: false
     },
     {
+      persian: "\u0632\u0646\u06AF",
+      canonical: "zang",
+      register: "formal",
+      pos: "other",
+      gloss: "bell/phone call",
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-27"
+      }
+    },
+    {
       persian: "\u0632\u0648\u062F",
       canonical: "z\u016Bd",
       register: "formal",
@@ -3794,7 +4370,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0632\u06CC\u0627\u062F",
-      canonical: "ziyad",
+      canonical: "ziy\u0101d",
       register: "formal",
       pos: "other",
       gloss: "a lot/many",
@@ -3821,7 +4397,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0698\u0644\u0647",
-      canonical: "zhaleh",
+      canonical: "zheleh",
       register: "formal",
       pos: "noun",
       gloss: "jelly",
@@ -3843,7 +4419,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0633\u0627\u0644",
-      canonical: "sal",
+      canonical: "s\u0101l",
       register: "formal",
       pos: "other",
       gloss: "year",
@@ -3890,7 +4466,31 @@ var PersianCore = (() => {
       gloss: "hard",
       reviewed: false,
       sources: {
-        noghteh: 269
+        noghteh: 269,
+        harfBezan: "l07-17"
+      }
+    },
+    {
+      persian: "\u0633\u062E\u062A\u0647",
+      canonical: "sakhteh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "it's hard",
+      reviewed: false,
+      parts: [
+        {
+          fin: "sakht",
+          role: "stem",
+          gloss: "hard"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "it is"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-04"
       }
     },
     {
@@ -3923,7 +4523,31 @@ var PersianCore = (() => {
       gloss: "cold",
       reviewed: false,
       sources: {
-        noghteh: 89
+        noghteh: 89,
+        harfBezan: "l07-16"
+      }
+    },
+    {
+      persian: "\u0633\u0631\u062F\u0647",
+      canonical: "sardeh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "it's cold",
+      reviewed: false,
+      parts: [
+        {
+          fin: "sard",
+          role: "stem",
+          gloss: "cold"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "it is"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-10"
       }
     },
     {
@@ -4016,7 +4640,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0633\u0648\u0627\u0644",
-      canonical: "soal",
+      canonical: "so'\u0101l",
       register: "formal",
       pos: "other",
       gloss: "question",
@@ -4079,7 +4703,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0634\u0627\u06CC\u062F",
-      canonical: "shayad",
+      canonical: "sh\u0101yad",
       register: "formal",
       pos: "other",
       gloss: "maybe",
@@ -4338,6 +4962,17 @@ var PersianCore = (() => {
       reviewed: false,
       sources: {
         noghteh: 115
+      }
+    },
+    {
+      persian: "\u0635\u0628\u0631",
+      canonical: "sabr",
+      register: "formal",
+      pos: "other",
+      gloss: "patience",
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-25"
       }
     },
     {
@@ -4606,7 +5241,8 @@ var PersianCore = (() => {
       gloss: "Persian",
       reviewed: false,
       sources: {
-        noghteh: 76
+        noghteh: 76,
+        harfBezan: "l10-02"
       }
     },
     {
@@ -4652,6 +5288,17 @@ var PersianCore = (() => {
       reviewed: false
     },
     {
+      persian: "\u0641\u06A9\u0631",
+      canonical: "fekr",
+      register: "formal",
+      pos: "other",
+      gloss: "thought",
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-21"
+      }
+    },
+    {
       persian: "\u0641\u06CC\u0644",
       canonical: "f\u012Bl",
       register: "formal",
@@ -4688,7 +5335,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0642\u0635\u0647",
-      canonical: "gheseh",
+      canonical: "ghesseh",
       register: "formal",
       pos: "noun",
       gloss: "story",
@@ -4771,7 +5418,8 @@ var PersianCore = (() => {
       gloss: "work",
       reviewed: false,
       sources: {
-        noghteh: 74
+        noghteh: 74,
+        harfBezan: "l08-12"
       }
     },
     {
@@ -4830,8 +5478,31 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u06A9\u062C\u0627\u0633\u062A",
+      canonical: "koj\u0101st",
+      register: "formal",
+      pos: "verb",
+      gloss: "where is it?",
+      reviewed: false,
+      parts: [
+        {
+          fin: "koj\u0101",
+          role: "stem",
+          gloss: "where"
+        },
+        {
+          fin: "st",
+          role: "ending",
+          gloss: "is it"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-24"
+      }
+    },
+    {
       persian: "\u06A9\u062F\u0627\u0645",
-      canonical: "kodam",
+      canonical: "kod\u0101m",
       register: "formal",
       pos: "other",
       gloss: "which",
@@ -4857,9 +5528,24 @@ var PersianCore = (() => {
       persian: "\u06A9\u0631\u062F\u0645",
       canonical: "kardam",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "I did/made",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "kard",
+          role: "stem",
+          gloss: "did"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-16"
+      }
     },
     {
       persian: "\u06A9\u0631\u062F\u0646",
@@ -5013,16 +5699,37 @@ var PersianCore = (() => {
       reviewed: false
     },
     {
+      persian: "\u06A9\u0645\u06A9",
+      canonical: "komak",
+      register: "formal",
+      pos: "other",
+      gloss: "help",
+      reviewed: false,
+      sources: {
+        harfBezan: "l10-26"
+      }
+    },
+    {
       persian: "\u06A9\u0646",
       canonical: "kon",
       register: "formal",
       pos: "other",
       gloss: "do!/make!",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-25"
+      }
     },
     {
       persian: "\u06A9\u0646\u0627\u0631",
-      canonical: "kenar",
+      canonical: "ken\u0101r",
       register: "formal",
       pos: "other",
       gloss: "beside",
@@ -5037,12 +5744,35 @@ var PersianCore = (() => {
       reviewed: false
     },
     {
+      persian: "\u06A9\u0646\u062F\u0646",
+      canonical: "kandan",
+      register: "formal",
+      pos: "verb",
+      gloss: "to dig/pull/pluck",
+      reviewed: false
+    },
+    {
       persian: "\u06A9\u0646\u0645",
       canonical: "konam",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "I do",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-14"
+      }
     },
     {
       persian: "\u06A9\u0646\u0646\u062F",
@@ -5090,7 +5820,10 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "that/which",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l12-18"
+      }
     },
     {
       persian: "\u06A9\u0648\u0686\u06A9",
@@ -5124,10 +5857,18 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06A9\u06CC",
+      canonical: "k\u012B",
+      register: "formal",
+      pos: "pronoun",
+      gloss: "who",
+      reviewed: false
+    },
+    {
+      persian: "\u06A9\u06CC",
       canonical: "key",
       register: "colloquial",
       pos: "other",
-      gloss: "who/when",
+      gloss: "when",
       reviewed: false,
       sources: {
         harfBezan: "l05-24"
@@ -5142,6 +5883,29 @@ var PersianCore = (() => {
       reviewed: false,
       sources: {
         noghteh: 58
+      }
+    },
+    {
+      persian: "\u06A9\u06CC\u0647",
+      canonical: "k\u012Byeh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "who is it?",
+      reviewed: false,
+      parts: [
+        {
+          fin: "k\u012B",
+          role: "stem",
+          gloss: "who"
+        },
+        {
+          fin: "yeh",
+          role: "ending",
+          gloss: "is it"
+        }
+      ],
+      sources: {
+        harfBezan: "l11-23"
       }
     },
     {
@@ -5243,15 +6007,40 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "said",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "goft",
+          role: "stem",
+          gloss: "said"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-20"
+      }
     },
     {
       persian: "\u06AF\u0641\u062A\u0645",
       canonical: "goftam",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "I said",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "goft",
+          role: "stem",
+          gloss: "said"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-22"
+      }
     },
     {
       persian: "\u06AF\u0641\u062A\u0646",
@@ -5298,7 +6087,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06AF\u0648\u062C\u0647",
-      canonical: "g\u016Bjeh",
+      canonical: "gojeh",
       register: "formal",
       pos: "noun",
       gloss: "tomato",
@@ -5316,6 +6105,17 @@ var PersianCore = (() => {
       reviewed: false,
       sources: {
         noghteh: 34
+      }
+    },
+    {
+      persian: "\u0644\u0627\u0632\u0645",
+      canonical: "l\u0101zem",
+      register: "formal",
+      pos: "other",
+      gloss: "necessary",
+      reviewed: false,
+      sources: {
+        harfBezan: "l08-16"
       }
     },
     {
@@ -5386,11 +6186,14 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0627",
-      canonical: "ma",
+      canonical: "m\u0101",
       register: "formal",
       pos: "other",
       gloss: "we/us",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l11-12"
+      }
     },
     {
       persian: "\u0645\u0627\u062F\u0631",
@@ -5448,8 +6251,16 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0645\u0627\u0644",
+      canonical: "m\u0101l",
+      register: "formal",
+      pos: "noun",
+      gloss: "belonging to",
+      reviewed: false
+    },
+    {
       persian: "\u0645\u0627\u0645\u0627\u0646",
-      canonical: "maman",
+      canonical: "m\u0101m\u0101n",
       register: "formal",
       pos: "other",
       gloss: "mom",
@@ -5457,7 +6268,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0627\u0646\u0646\u062F",
-      canonical: "manand",
+      canonical: "m\u0101nand",
       register: "formal",
       pos: "other",
       gloss: "like/as",
@@ -5498,7 +6309,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u062A\u0634\u06A9\u0631\u0645",
-      canonical: "motshakkeram",
+      canonical: "moteshakkeram",
       register: "formal",
       pos: "other",
       gloss: "thank you",
@@ -5533,7 +6344,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0686",
-      canonical: "mach",
+      canonical: "moch",
       register: "formal",
       pos: "noun",
       gloss: "wrist",
@@ -5682,6 +6493,29 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0645\u0646\u0647",
+      canonical: "maneh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "it's me/mine",
+      reviewed: false,
+      parts: [
+        {
+          fin: "man",
+          role: "stem",
+          gloss: "me"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "it is"
+        }
+      ],
+      sources: {
+        harfBezan: "l11-20"
+      }
+    },
+    {
       persian: "\u0645\u0647\u0645",
       canonical: "mohem",
       register: "formal",
@@ -5702,7 +6536,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0645\u0648\u0632",
-      canonical: "m\u016Bz",
+      canonical: "moz",
       register: "formal",
       pos: "noun",
       gloss: "banana",
@@ -5787,6 +6621,34 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0645\u06CC\u0627\u06CC",
+      canonical: "miy\u0101y",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "ongoing / present + come + you",
+      reviewed: false,
+      parts: [
+        {
+          fin: "mi",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "y\u0101",
+          role: "stem",
+          gloss: "come"
+        },
+        {
+          fin: "y",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l05-25"
+      }
+    },
+    {
       persian: "\u0645\u06CC\u0627\u06CC\u0645",
       canonical: "miy\u0101ym",
       register: "colloquial",
@@ -5815,6 +6677,31 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0645\u06CC\u200C\u0628\u06CC\u0646\u0645",
+      canonical: "m\u012Bb\u012Bnam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "I see",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "b\u012Bn",
+          role: "stem",
+          gloss: "see"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ]
+    },
+    {
       persian: "\u0645\u06CC\u200C\u062A\u0648\u0646\u0645",
       canonical: "m\u012Bt\u016Bnam",
       register: "colloquial",
@@ -5823,7 +6710,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -5851,7 +6738,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -5861,7 +6748,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "e",
+          fin: "eh",
           role: "ending",
           gloss: "he/she"
         }
@@ -5879,7 +6766,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -5889,7 +6776,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "i",
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -5907,7 +6794,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -5917,7 +6804,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "im",
+          fin: "\u012Bm",
           role: "ending",
           gloss: "we"
         }
@@ -5935,7 +6822,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -5963,7 +6850,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing"
         },
@@ -5991,7 +6878,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6019,7 +6906,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6047,7 +6934,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6075,7 +6962,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6103,7 +6990,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6131,7 +7018,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "present (replaces be-)"
         },
@@ -6148,6 +7035,62 @@ var PersianCore = (() => {
       ],
       sources: {
         harfBezan: "l03-05"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u062F\u0648\u0646\u0645",
+      canonical: "m\u012Bd\u016Bnam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "I know",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "d\u016Bn",
+          role: "stem",
+          gloss: "know"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-18"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u062F\u0648\u0646\u06CC",
+      canonical: "m\u012Bd\u016Bn\u012B",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "you know",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "d\u016Bn",
+          role: "stem",
+          gloss: "know"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-13"
       }
     },
     {
@@ -6170,7 +7113,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "present (replaces be-)"
         },
@@ -6190,15 +7133,15 @@ var PersianCore = (() => {
       }
     },
     {
-      persian: "\u0645\u06CC\u200C\u0631\u06CC",
-      canonical: "m\u012Br\u012B",
+      persian: "\u0645\u06CC\u200C\u0631\u0647",
+      canonical: "m\u012Breh",
       register: "colloquial",
       pos: "verb",
-      gloss: "ongoing / present + go + you",
+      gloss: "ongoing / present + go + he / she",
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6208,7 +7151,35 @@ var PersianCore = (() => {
           gloss: "go"
         },
         {
-          fin: "i",
+          fin: "eh",
+          role: "ending",
+          gloss: "he / she"
+        }
+      ],
+      sources: {
+        harfBezan: "l05-35"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u0631\u06CC",
+      canonical: "m\u012Br\u012B",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "ongoing / present + go + you",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "r",
+          role: "stem",
+          gloss: "go"
+        },
+        {
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -6229,6 +7200,90 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0645\u06CC\u200C\u0632\u0646\u0645",
+      canonical: "m\u012Bzanam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I hit/do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-01"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u0632\u0646\u0647",
+      canonical: "m\u012Bzaneh",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "he/she hits/does",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "he/she"
+        }
+      ],
+      sources: {
+        harfBezan: "l11-31"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u0632\u0646\u06CC",
+      canonical: "m\u012Bzan\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you hit/do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-05"
+      }
+    },
+    {
       persian: "\u0645\u06CC\u0634\u0647",
       canonical: "m\u012Bsheh",
       register: "colloquial",
@@ -6237,7 +7292,7 @@ var PersianCore = (() => {
       reviewed: false,
       parts: [
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6247,13 +7302,69 @@ var PersianCore = (() => {
           gloss: "become"
         },
         {
-          fin: "e",
+          fin: "eh",
           role: "ending",
           gloss: "it"
         }
       ],
       sources: {
         harfBezan: "l05-28"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u06A9\u0646\u0645",
+      canonical: "m\u012Bkonam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-10"
+      }
+    },
+    {
+      persian: "\u0645\u06CC\u200C\u06A9\u0646\u06CC",
+      canonical: "m\u012Bkon\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-12"
       }
     },
     {
@@ -6266,7 +7377,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0646\u0627",
-      canonical: "na",
+      canonical: "n\u0101",
       register: "formal",
       pos: "other",
       gloss: "un-/not",
@@ -6285,7 +7396,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0646\u0627\u0631\u0627\u062D\u062A",
-      canonical: "narahat",
+      canonical: "n\u0101r\u0101hat",
       register: "formal",
       pos: "other",
       gloss: "upset",
@@ -6304,7 +7415,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0646\u0627\u0645",
-      canonical: "nam",
+      canonical: "n\u0101m",
       register: "formal",
       pos: "other",
       gloss: "name",
@@ -6361,7 +7472,131 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "was not",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "b\u016Bd",
+          role: "stem",
+          gloss: "was"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-29"
+      }
+    },
+    {
+      persian: "\u0646\u0628\u0648\u062F\u0645",
+      canonical: "nab\u016Bdam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I wasn't",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "b\u016Bd",
+          role: "stem",
+          gloss: "was"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-43"
+      }
+    },
+    {
+      persian: "\u0646\u0628\u0648\u062F\u06CC",
+      canonical: "nab\u016Bd\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you weren't",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "b\u016Bd",
+          role: "stem",
+          gloss: "was"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-35"
+      }
+    },
+    {
+      persian: "\u0646\u062A\u0648\u0646\u0645",
+      canonical: "nat\u016Bnam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "(that) I can't",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "t\u016Bn",
+          role: "stem",
+          gloss: "can"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-04"
+      }
+    },
+    {
+      persian: "\u0646\u062E\u0631\u06CC\u062F\u0645",
+      canonical: "nakhar\u012Bdam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I didn't buy",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "khar\u012Bd",
+          role: "stem",
+          gloss: "bought"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ]
     },
     {
       persian: "\u0646\u062E\u0648\u0631\u062F\u0645",
@@ -6393,7 +7628,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0646\u062F\u0627\u0631\u062F",
-      canonical: "nadarad",
+      canonical: "nad\u0101rad",
       register: "formal",
       pos: "other",
       gloss: "doesn't have",
@@ -6401,27 +7636,115 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0646\u062F\u0627\u0631\u0645",
-      canonical: "nadaram",
+      canonical: "nad\u0101ram",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "I don't have",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-03"
+      }
     },
     {
       persian: "\u0646\u062F\u0627\u0631\u0647",
-      canonical: "nadareh",
+      canonical: "nad\u0101reh",
       register: "colloquial",
-      pos: "other",
+      pos: "verb",
       gloss: "doesn't have",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "eh",
+          role: "ending",
+          gloss: "he/she"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-11"
+      }
     },
     {
       persian: "\u0646\u062F\u0627\u0631\u06CC",
-      canonical: "nadari",
+      canonical: "nad\u0101r\u012B",
       register: "formal",
-      pos: "other",
+      pos: "verb",
       gloss: "you don't have",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "d\u0101r",
+          role: "stem",
+          gloss: "have"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-06"
+      }
+    },
+    {
+      persian: "\u0646\u062F\u0627\u0634\u062A\u0645",
+      canonical: "nad\u0101shtam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I didn't have",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "d\u0101sht",
+          role: "stem",
+          gloss: "had"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l08-23"
+      }
     },
     {
       persian: "\u0646\u0631\u0641\u062A\u0645",
@@ -6507,6 +7830,34 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0646\u06A9\u0631\u062F\u0645",
+      canonical: "nakardam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I didn't do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "na",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "kard",
+          role: "stem",
+          gloss: "did"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-17"
+      }
+    },
+    {
       persian: "\u0646\u06A9\u0646",
       canonical: "nakon",
       register: "formal",
@@ -6580,7 +7931,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing"
         },
@@ -6613,7 +7964,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6646,7 +7997,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6679,7 +8030,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6689,7 +8040,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "e",
+          fin: "eh",
           role: "ending",
           gloss: "he/she"
         }
@@ -6712,7 +8063,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6722,7 +8073,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "i",
+          fin: "\u012B",
           role: "ending",
           gloss: "you"
         }
@@ -6745,7 +8096,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6755,7 +8106,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "im",
+          fin: "\u012Bm",
           role: "ending",
           gloss: "we"
         }
@@ -6778,7 +8129,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6788,7 +8139,7 @@ var PersianCore = (() => {
           gloss: "can"
         },
         {
-          fin: "in",
+          fin: "\u012Bn",
           role: "ending",
           gloss: "you all"
         }
@@ -6811,7 +8162,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6844,7 +8195,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing"
         },
@@ -6877,7 +8228,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6910,7 +8261,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "ongoing / present"
         },
@@ -6943,7 +8294,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "present (replaces be-)"
         },
@@ -6963,6 +8314,72 @@ var PersianCore = (() => {
       }
     },
     {
+      persian: "\u0646\u0645\u06CC\u200C\u062F\u0648\u0646\u0633\u062A\u0645",
+      canonical: "nem\u012Bd\u016Bnestam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "I didn't know",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ne",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "d\u016Bnest",
+          role: "stem",
+          gloss: "knew"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-26"
+      }
+    },
+    {
+      persian: "\u0646\u0645\u06CC\u200C\u062F\u0648\u0646\u0645",
+      canonical: "nem\u012Bd\u016Bnam",
+      register: "colloquial",
+      pos: "verb",
+      gloss: "I don't know",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ne",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "d\u016Bn",
+          role: "stem",
+          gloss: "know"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l12-12"
+      }
+    },
+    {
       persian: "\u0646\u0645\u06CC\u200C\u0631\u0645",
       canonical: "nem\u012Bram",
       register: "colloquial",
@@ -6976,7 +8393,7 @@ var PersianCore = (() => {
           gloss: "not"
         },
         {
-          fin: "mi",
+          fin: "m\u012B",
           role: "prefix",
           gloss: "present (replaces be-)"
         },
@@ -6993,6 +8410,105 @@ var PersianCore = (() => {
       ],
       sources: {
         harfBezan: "l03-16"
+      }
+    },
+    {
+      persian: "\u0646\u0645\u06CC\u200C\u0632\u0646\u0645",
+      canonical: "nem\u012Bzanam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I don't hit/do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ne",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "zan",
+          role: "stem",
+          gloss: "hit / do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-04"
+      }
+    },
+    {
+      persian: "\u0646\u0645\u06CC\u200C\u06A9\u0646\u0645",
+      canonical: "nem\u012Bkonam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I don't do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ne",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-13"
+      }
+    },
+    {
+      persian: "\u0646\u0645\u06CC\u200C\u06A9\u0646\u06CC",
+      canonical: "nem\u012Bkon\u012B",
+      register: "formal",
+      pos: "verb",
+      gloss: "you don't do",
+      reviewed: false,
+      parts: [
+        {
+          fin: "ne",
+          role: "neg",
+          gloss: "not"
+        },
+        {
+          fin: "m\u012B",
+          role: "prefix",
+          gloss: "ongoing / present"
+        },
+        {
+          fin: "kon",
+          role: "stem",
+          gloss: "do"
+        },
+        {
+          fin: "\u012B",
+          role: "ending",
+          gloss: "you"
+        }
+      ],
+      sources: {
+        harfBezan: "l10-34"
       }
     },
     {
@@ -7023,11 +8539,44 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "is not",
-      reviewed: false
+      reviewed: false,
+      parts: [
+        {
+          fin: "n\u012Bst",
+          role: "stem",
+          gloss: "isn\u2019t"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-15"
+      }
+    },
+    {
+      persian: "\u0646\u06CC\u0633\u062A\u0645",
+      canonical: "n\u012Bstam",
+      register: "formal",
+      pos: "verb",
+      gloss: "I'm not",
+      reviewed: false,
+      parts: [
+        {
+          fin: "n\u012Bst",
+          role: "stem",
+          gloss: "not"
+        },
+        {
+          fin: "am",
+          role: "ending",
+          gloss: "I am"
+        }
+      ],
+      sources: {
+        harfBezan: "l07-33"
+      }
     },
     {
       persian: "\u0647\u0627",
-      canonical: "ha",
+      canonical: "h\u0101",
       register: "formal",
       pos: "other",
       gloss: "(plural marker)",
@@ -7043,7 +8592,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0647\u0632\u0627\u0631",
-      canonical: "hezar",
+      canonical: "hez\u0101r",
       register: "formal",
       pos: "other",
       gloss: "thousand",
@@ -7137,7 +8686,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0647\u0645\u0627\u0646",
-      canonical: "haman",
+      canonical: "ham\u0101n",
       register: "formal",
       pos: "other",
       gloss: "that very",
@@ -7248,7 +8797,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u0648\u0627\u0642\u0639\u0627",
-      canonical: "vaghean",
+      canonical: "v\u0101ghe'an",
       register: "formal",
       pos: "other",
       gloss: "really",
@@ -7260,7 +8809,21 @@ var PersianCore = (() => {
       register: "formal",
       pos: "other",
       gloss: "time",
-      reviewed: false
+      reviewed: false,
+      sources: {
+        harfBezan: "l08-01"
+      }
+    },
+    {
+      persian: "\u0648\u0642\u062A\u06CC",
+      canonical: "vaght\u012B",
+      register: "formal",
+      pos: "other",
+      gloss: "when (joining two thoughts)",
+      reviewed: false,
+      sources: {
+        harfBezan: "l12-09"
+      }
     },
     {
       persian: "\u0648\u0644\u06CC",
@@ -7297,7 +8860,7 @@ var PersianCore = (() => {
     },
     {
       persian: "\u06CC\u0639\u0646\u06CC",
-      canonical: "yan\u012B",
+      canonical: "ya'n\u012B",
       register: "formal",
       pos: "other",
       gloss: "meaning/I mean",
@@ -7324,6 +8887,14 @@ var PersianCore = (() => {
       sources: {
         noghteh: 278
       }
+    },
+    {
+      persian: "\u06CC\u0647",
+      canonical: "yeh",
+      register: "colloquial",
+      pos: "other",
+      gloss: "a / one",
+      reviewed: false
     }
   ];
 
