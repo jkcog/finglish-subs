@@ -29,8 +29,8 @@ LIMITS
 • Only works on youtube.com, and only for videos that have Persian captions
   (manual or auto-generated).
 • Finglish has no single standard spelling. This uses ā, ī and ū for the long
-  vowels, the same as the rest of our Persian tools.
-  list) are shown with a dotted underline.
+  vowels, the same as the rest of our Persian tools. Words spelled by rule (not
+  from the built-in list) are shown with a dotted underline.
 • Built-in meanings cover roughly 360 common words and 40 verbs. Other words fall
   back to spelling rules or an optional online lookup.
 
